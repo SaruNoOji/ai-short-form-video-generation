@@ -99,7 +99,26 @@ See `.env.example`. `N8N_VERSION` should remain `2.29.8` for the documented comp
 
 ## Test scenarios
 
-The manual matrix is in [docs/testing.md](docs/testing.md). No live n8n/OpenAI test run is claimed by this repository. Static checks cover JSON syntax, graph references, unique node names, forbidden export metadata, paths, and command text.
+The manual matrix and verified run details are in [docs/testing.md](docs/testing.md).
+
+### Verified 4-second end-to-end run
+
+On July 28, 2026, the workflow completed a live OpenAI-backed run using the AI-generated content package:
+
+- requested and final duration: 4 seconds;
+- total workflow time: approximately 3 minutes 13 seconds;
+- final file size: 1,761,739 bytes (about 1.68 MB);
+- voiceover completed without being cut off;
+- audio and video were manually checked and found synchronized;
+- approximate API cost: EUR 0.40.
+
+The n8n execution reached `Respond: Completed`. Postman did not retain the final HTTP response because the request exceeded its 30-second response timeout; this is a client-side limitation and does not change the successful workflow execution shown below.
+
+![Successful n8n execution](evidence/successful-execution.png)
+
+[Download the verified 4-second MP4 sample](evidence/sample-final-4s.mp4)
+
+Only the 4-second scenario is claimed as a verified live run. The 8- and 12-second scenarios remain planned tests.
 
 ## Error handling and security
 

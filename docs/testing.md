@@ -1,6 +1,41 @@
 # Manual test matrix
 
-These are planned manual scenarios, not claimed test results. Run them in a non-production n8n instance with budget controls.
+## Verified end-to-end result
+
+A live 4-second scenario was completed on July 28, 2026, using this request:
+
+```json
+{
+  "brand": "BrightSmile Dental Clinic",
+  "topic": "Why regular dental checkups matter",
+  "audience": "Adults aged 25-45",
+  "platform": "instagram_reels",
+  "tone": "friendly and trustworthy",
+  "duration_seconds": 4,
+  "call_to_action": "Book your dental checkup today"
+}
+```
+
+| Check | Verified result |
+|---|---|
+| Content branch | AI-generated package |
+| Workflow completion | Reached `Respond: Completed` |
+| Total execution time | Approximately 3 minutes 13 seconds |
+| Requested duration | 4 seconds |
+| Final MP4 duration | 4 seconds |
+| Final MP4 size | 1,761,739 bytes (about 1.68 MB) |
+| Voiceover ending | Complete; not cut off |
+| Audio/video synchronization | Manually checked and synchronized |
+| Approximate API cost | EUR 0.40 |
+| Polling attempts | Exact API-check count was not separately recorded |
+| HTTP response | Not retained by Postman because its 30-second response timeout elapsed |
+
+Evidence:
+
+- [successful n8n execution](../evidence/successful-execution.png)
+- [final 4-second MP4](../evidence/sample-final-4s.mp4)
+
+The 8- and 12-second live scenarios have not yet been verified. The remaining rows below are a manual test plan, not claimed results. Run them in a non-production n8n instance with budget controls.
 
 | Scenario | Input / fault | Expected branch | Expected result | HTTP | Manual checks |
 |---|---|---|---|---:|---|
