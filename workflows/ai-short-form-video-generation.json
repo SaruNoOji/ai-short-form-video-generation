@@ -1,0 +1,1181 @@
+{
+  "name": "AI Short-Form Video Generation Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-short-form-content",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -656,
+        272
+      ],
+      "id": "7b250555-0b4e-4aff-9353-c456f2fcd8cf",
+      "name": "Receive Content Brief"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: false, status: 'validation_error', message: 'Check brand, topic, audience, platform, tone, duration_seconds, and call_to_action.' } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        80,
+        368
+      ],
+      "id": "83495d0c-9ccd-4caf-bb59-1bf3ca02800a",
+      "name": "Respond: Validation Error"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-5.4-nano",
+          "mode": "list",
+          "cachedResultName": "GPT-5.4-NANO"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You create concise short-form video content packages for businesses.\n\nUse only facts in the submitted brief. Do not invent claims, prices, guarantees, statistics, or testimonials.\nThe video script must fit the requested duration.\nThe visual prompt must describe a vertical commercial video and must not include copyrighted characters, public figures, or visible text.\nReturn only the requested structured result.\n\nThe script must fit the requested video duration.\n\nMaximum script length:\n- 4 seconds: 6 words\n- 8 seconds: 14 words\n- 12 seconds: 22 words\n\nThe script is voiceover text. It must be one complete sentence that can be spoken comfortably within the requested duration.\n\nThe visual_prompt must describe visuals only. It must not request speech, narration, dialogue, captions, subtitles, logos, signs, or any other visible text.\n\nWrite the script as one concise voiceover line.\nDo not exceed the word limit.\n\nThe visual_prompt must directly illustrate the meaning of the script.\n\nDescribe exactly one subject, one main action, and one simple camera movement.\nFor a 4-second video, describe only one continuous visual moment.\nDo not include multiple actions, scene changes, montages, or sequences such as “then” or “after”.\n\nThe visual action must clearly communicate the main claim made in the script.\n\nThe visual_prompt must describe a realistic vertical 9:16 commercial video.\nDo not include visible text, subtitles, logos, signage, copyrighted characters, or public figures.\n\nPrefer clean, reassuring, customer-friendly commercial imagery.\nAvoid extreme close-ups of mouths, teeth, medical instruments, procedures, or other potentially uncomfortable details.\nShow the patient and dental professional from a comfortable medium-close perspective."
+            },
+            {
+              "content": "={{ JSON.stringify($('Normalize Content Brief').item.json) }}\n\nRequested duration: {{ $('Normalize Content Brief').item.json.duration_seconds }} seconds.\n\nThe script word limit is:\n{{ \n  Number($('Normalize Content Brief').item.json.duration_seconds) === 4 ? 6 :\n  Number($('Normalize Content Brief').item.json.duration_seconds) === 8 ? 14 :\n  22\n}} words maximum.\n\nCount the words before returning the result. The script must not exceed this limit.\nFor a 4-second video, return one short sentence only.\nDo not include the call to action in the script if it causes the limit to be exceeded."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "maxTokens": 700,
+          "store": false,
+          "textFormat": {
+            "textOptions": {
+              "type": "json_schema",
+              "verbosity": "low",
+              "name": "short_form_content_package",
+              "schema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"hook\": {\n      \"type\": \"string\"\n    },\n    \"script\": {\n      \"type\": \"string\"\n    },\n    \"visual_prompt\": {\n      \"type\": \"string\"\n    },\n    \"caption\": {\n      \"type\": \"string\"\n    },\n    \"call_to_action\": {\n      \"type\": \"string\"\n    },\n    \"hashtags\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\"\n      },\n      \"minItems\": 3,\n      \"maxItems\": 8\n    }\n  },\n  \"required\": [\n    \"hook\",\n    \"script\",\n    \"visual_prompt\",\n    \"caption\",\n    \"call_to_action\",\n    \"hashtags\"\n  ],\n  \"additionalProperties\": false\n}",
+              "description": "Structured package for a vertical short-form business video.",
+              "strict": true
+            }
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        16,
+        176
+      ],
+      "id": "05e66e86-d2c7-469c-bbbd-f67a20fef7ea",
+      "name": "Generate Content Package with AI",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1fa6feb7-af59-4471-a3f2-f2e757ec4765",
+              "leftValue": "={{\n(() => {\n  const result = $json.output?.[0]?.content?.[0]?.text;\n  const duration = Number(\n    $('Normalize Content Brief').item.json.duration_seconds\n  );\n\n  const wordLimits = {\n    4: 6,\n    8: 14,\n    12: 22\n  };\n\n  const maximumWords = wordLimits[duration];\n\n  const scriptWordCount = String(result?.script || '')\n    .trim()\n    .split(/\\s+/)\n    .filter(Boolean)\n    .length;\n\n  return Boolean(\n    result &&\n    maximumWords &&\n    typeof result.hook === 'string' &&\n    result.hook.trim().length > 0 &&\n    typeof result.script === 'string' &&\n    scriptWordCount > 0 &&\n    scriptWordCount <= maximumWords &&\n    typeof result.visual_prompt === 'string' &&\n    result.visual_prompt.trim().length >= 20 &&\n    typeof result.caption === 'string' &&\n    result.caption.trim().length > 0 &&\n    typeof result.call_to_action === 'string' &&\n    result.call_to_action.trim().length > 0 &&\n    Array.isArray(result.hashtags) &&\n    result.hashtags.length >= 3\n  );\n})()\n}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        368,
+        176
+      ],
+      "id": "caa0efcc-52ef-44b6-aa86-ec55b3eacf6a",
+      "name": "AI Package Valid?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "35087001-f287-4dd9-bf35-b4723cfda75f",
+              "name": "request_id",
+              "value": "={{ $('Normalize Content Brief').item.json.request_id }}",
+              "type": "string"
+            },
+            {
+              "id": "ddf67378-e29a-4017-9f69-2a9a6ee4c628",
+              "name": "brand",
+              "value": "={{ $('Normalize Content Brief').item.json.brand }}",
+              "type": "string"
+            },
+            {
+              "id": "8b9260b2-e2ea-420f-a164-b7b7a85e9e99",
+              "name": "topic",
+              "value": "={{ $('Normalize Content Brief').item.json.topic }}",
+              "type": "string"
+            },
+            {
+              "id": "11c2c55a-856f-4e9a-8baf-fe851647d6b4",
+              "name": "audience",
+              "value": "={{ $('Normalize Content Brief').item.json.audience }}",
+              "type": "string"
+            },
+            {
+              "id": "32f682df-6922-42aa-a1d7-5f02ec420ed6",
+              "name": "platform",
+              "value": "={{ $('Normalize Content Brief').item.json.platform }}",
+              "type": "string"
+            },
+            {
+              "id": "671cf313-2f34-4b55-8550-7f9ba0b05e21",
+              "name": "tone",
+              "value": "={{ $('Normalize Content Brief').item.json.tone }}",
+              "type": "string"
+            },
+            {
+              "id": "be0ec742-c3c2-480a-a5a3-8320b6c7187b",
+              "name": "duration_seconds",
+              "value": "={{ $('Normalize Content Brief').item.json.duration_seconds }}",
+              "type": "number"
+            },
+            {
+              "id": "87599cf1-a163-4526-bebd-78d28c296cea",
+              "name": "hook",
+              "value": "={{ $json.output[0].content[0].text.hook }}",
+              "type": "string"
+            },
+            {
+              "id": "cac2cb7f-bc1f-4155-8036-b2202c512880",
+              "name": "script",
+              "value": "={{ $json.output[0].content[0].text.script }}",
+              "type": "string"
+            },
+            {
+              "id": "c5c40f57-d136-461f-a1f1-c9c907477cc0",
+              "name": "visual_prompt",
+              "value": "={{ $json.output[0].content[0].text.visual_prompt }}",
+              "type": "string"
+            },
+            {
+              "id": "a3bc1775-a82f-43db-ba36-589710fe0c8e",
+              "name": "caption",
+              "value": "={{ $json.output[0].content[0].text.caption }}",
+              "type": "string"
+            },
+            {
+              "id": "b9103434-9167-4a51-9b54-76e89847937f",
+              "name": "call_to_action",
+              "value": "={{ $json.output[0].content[0].text.call_to_action }}",
+              "type": "string"
+            },
+            {
+              "id": "021854c7-844f-4d2d-baf5-49c500959b06",
+              "name": "hashtags",
+              "value": "={{ $json.output[0].content[0].text.hashtags }}",
+              "type": "array"
+            },
+            {
+              "id": "fd47b18f-c675-4be8-a039-59b5290293b5",
+              "name": "content_status",
+              "value": "generated",
+              "type": "string"
+            },
+            {
+              "id": "bcb0bed1-f63f-430d-80fd-1302634d962c",
+              "name": "ai_model",
+              "value": "gpt-5.4-nano",
+              "type": "string"
+            },
+            {
+              "id": "42e86fbd-3695-4e7a-ab06-e5f8d22c93d9",
+              "name": "processed_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        592,
+        32
+      ],
+      "id": "256f1411-7594-4327-8204-549018867858",
+      "name": "Prepare AI Content Package"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f7c3a539-9bef-4ccb-b4ac-af5426cf4abf",
+              "name": "request_id",
+              "value": "={{ $('Normalize Content Brief').item.json.request_id }}",
+              "type": "string"
+            },
+            {
+              "id": "e8f86f45-074f-41b8-bb03-7135c2a7fea9",
+              "name": "brand",
+              "value": "={{ $('Normalize Content Brief').item.json.brand }}",
+              "type": "string"
+            },
+            {
+              "id": "7f6e470a-dcc5-485c-ba17-7d2a5eca72dc",
+              "name": "topic",
+              "value": "={{ $('Normalize Content Brief').item.json.topic }}",
+              "type": "string"
+            },
+            {
+              "id": "443c37fe-978c-495b-b264-88b4a11ec9a4",
+              "name": "audience",
+              "value": "={{ $('Normalize Content Brief').item.json.audience }}",
+              "type": "string"
+            },
+            {
+              "id": "f3d3bd45-32ef-4dfb-bfad-ebd04fc5e998",
+              "name": "platform",
+              "value": "={{ $('Normalize Content Brief').item.json.platform }}",
+              "type": "string"
+            },
+            {
+              "id": "5bc4924c-212f-4f73-8e57-c17d49d919be",
+              "name": "tone",
+              "value": "={{ $('Normalize Content Brief').item.json.tone }}",
+              "type": "string"
+            },
+            {
+              "id": "4f69a298-45ad-4d35-8dd3-1ac5bc0ebbcf",
+              "name": "duration_seconds",
+              "value": "={{ $('Normalize Content Brief').item.json.duration_seconds }}",
+              "type": "number"
+            },
+            {
+              "id": "4664c240-d3db-47b7-9f4c-ac57ab6ba1ba",
+              "name": "hook",
+              "value": "={{ $('Normalize Content Brief').item.json.topic }}",
+              "type": "string"
+            },
+            {
+              "id": "7d544ab3-3007-4e87-b969-6c92b757995e",
+              "name": "script",
+              "value": "={{\n(() => {\n  const duration = Number(\n    $('Normalize Content Brief').item.json.duration_seconds\n  );\n\n  const limits = {\n    4: 5,\n    8: 11,\n    12: 18\n  };\n\n  const text = String(\n    $('Normalize Content Brief').item.json.topic || ''\n  )\n    .trim()\n    .replace(/[.!?,;:]+$/, '');\n\n  return text\n    .split(/\\s+/)\n    .slice(0, limits[duration] || 5)\n    .join(' ') + '.';\n})()\n}}",
+              "type": "string"
+            },
+            {
+              "id": "7a88c14d-851e-4666-84f4-74df160ac00c",
+              "name": "visual_prompt",
+              "value": "={{ 'Vertical commercial video for ' + $('Normalize Content Brief').item.json.brand + '. Topic: ' + $('Normalize Content Brief').item.json.topic + '. Audience: ' + $('Normalize Content Brief').item.json.audience + '. Tone: ' + $('Normalize Content Brief').item.json.tone + '. Clean realistic visuals, smooth camera movement, no visible text, no logos.' }}",
+              "type": "string"
+            },
+            {
+              "id": "b930bbdc-ea50-4f52-9ed3-74d286cf1bef",
+              "name": "caption",
+              "value": "={{ $('Normalize Content Brief').item.json.topic }}",
+              "type": "string"
+            },
+            {
+              "id": "69755e6e-8459-4c65-99c3-97dfb542bbce",
+              "name": "call_to_action",
+              "value": "={{ $('Normalize Content Brief').item.json.call_to_action }}",
+              "type": "string"
+            },
+            {
+              "id": "8104396b-348b-4d4f-aea0-3618b0736c1d",
+              "name": "hashtags",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "6d4dcd89-02d9-437b-a7b6-e757267771e5",
+              "name": "content_status",
+              "value": "fallback",
+              "type": "string"
+            },
+            {
+              "id": "61c56952-3867-4b22-9a99-00aefaf48b33",
+              "name": "ai_model",
+              "value": "gpt-5.4-nano",
+              "type": "string"
+            },
+            {
+              "id": "3f8e5de3-6b4e-4969-8e75-5b8e047110a7",
+              "name": "processed_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        592,
+        320
+      ],
+      "id": "e8c78a65-708f-47c3-951b-25d5b29d18e2",
+      "name": "Prepare Fallback Content Package"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/videos",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "sora-2"
+            },
+            {
+              "name": "prompt",
+              "value": "={{\n  $json.visual_prompt +\n  '\\n\\nCreate silent visual footage only. No speech, dialogue, narration, voiceover, music, sound effects, captions, subtitles, signs, labels, logos, or any other visible text.'\n}}"
+            },
+            {
+              "name": "seconds",
+              "value": "={{ String($json.duration_seconds) }}"
+            },
+            {
+              "name": "size",
+              "value": "720x1280"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        816,
+        272
+      ],
+      "id": "018dee76-1d1e-47b4-bb3d-9c867b527af3",
+      "name": "Start Sora Video Generation",
+      "notesInFlow": true,
+      "notes": "SAFETY: disabled by default. Select your OpenAI credential, verify current video availability/pricing, then enable. A 4-second sora-2 test was approximately $0.40 when this template was prepared."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "final-request",
+              "name": "request_id",
+              "value": "={{ $('Normalize Content Brief').item.json.request_id }}",
+              "type": "string"
+            },
+            {
+              "id": "final-job",
+              "name": "video_job_id",
+              "value": "={{ $('Start Sora Video Generation').item.json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "final-status",
+              "name": "video_status",
+              "value": "completed",
+              "type": "string"
+            },
+            {
+              "id": "final-path",
+              "name": "final_file_path",
+              "value": "={{ '/files/n8n-final-' + $execution.id + '.mp4' }}",
+              "type": "string"
+            },
+            {
+              "id": "final-validation",
+              "name": "media_validation",
+              "value": "={{ $('Validate Final Media').item.json.media_validation }}",
+              "type": "object"
+            },
+            {
+              "id": "final-time",
+              "name": "completed_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2928,
+        144
+      ],
+      "id": "fc22d0ee-7e9c-40ca-aae0-c9dab1d7c706",
+      "name": "Prepare Video Job Record"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: true, status: 'completed', request_id: $json.request_id, video_job_id: $json.video_job_id, message: 'Video generation and media validation completed successfully.' } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3152,
+        144
+      ],
+      "id": "53fcb314-5a9b-4d90-9916-ba6c004d163e",
+      "name": "Respond: Completed"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1a8e9838-dd9f-4b43-885f-00c57590538c",
+              "name": "request_id",
+              "value": "={{ 'content_' + $execution.id + '_' + $now.toMillis() }}",
+              "type": "string"
+            },
+            {
+              "id": "376c6b99-5b2b-4969-ac43-74a3da9a2122",
+              "name": "brand",
+              "value": "={{ String($json.body?.brand || '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "43bef4e2-0a99-45ee-85ec-5c0152050731",
+              "name": "topic",
+              "value": "={{ String($json.body?.topic || '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "78e5ee5b-453c-47b0-9de2-0d2365c1c496",
+              "name": "audience",
+              "value": "={{ String($json.body?.audience || '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "55d72f89-2dbe-4a89-871f-60715b93d6a6",
+              "name": "platform",
+              "value": "={{ String($json.body?.platform || '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "e0ff8288-ebfd-43ae-834c-f58ad7d142dd",
+              "name": "tone",
+              "value": "={{ String($json.body?.tone || '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "aa3db7ca-8a04-4794-901e-8328ad303bfc",
+              "name": "duration_seconds",
+              "value": "={{ Number($json.body?.duration_seconds || 4) }}",
+              "type": "number"
+            },
+            {
+              "id": "e2397ab4-70c9-41b8-9016-f7462f55b707",
+              "name": "call_to_action",
+              "value": "={{ String($json.body?.call_to_action || '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "6e8bb67a-a255-43f7-ba3a-527b89c176c1",
+              "name": "status",
+              "value": "brief_received",
+              "type": "string"
+            },
+            {
+              "id": "9ff73618-d10b-48df-98c1-e96a730b90f0",
+              "name": "created_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -432,
+        272
+      ],
+      "id": "809a1b65-5c13-4cca-b6a6-d057ed8ff04a",
+      "name": "Normalize Content Brief"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d01619b7-f340-4453-96eb-633416c1d09c",
+              "leftValue": "={{ (() => { const j=$json; return j.brand.length>=2 && j.brand.length<=100 && j.topic.length>=5 && j.topic.length<=200 && j.audience.length>=3 && j.audience.length<=200 && ['instagram_reels','tiktok','youtube_shorts'].includes(j.platform) && j.tone.length>=3 && j.tone.length<=100 && [4,8,12].includes(Number(j.duration_seconds)) && j.call_to_action.length>=3 && j.call_to_action.length<=160; })() }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -208,
+        272
+      ],
+      "id": "a67a89ce-385a-48ea-a72b-48f4c336fe57",
+      "name": "Validate Content Brief"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.openai.com/v1/videos/{{ $('Start Sora Video Generation').item.json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1072,
+        528
+      ],
+      "id": "24203454-0f8e-4d13-934f-4ea44b5b64a2",
+      "name": "Get Video Status"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.openai.com/v1/videos/{{ $('Start Sora Video Generation').item.json.id }}/content",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "video"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1488,
+        256
+      ],
+      "id": "d42fc99e-bad0-4b76-9291-ca7093078d89",
+      "name": "Download Generated Video",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1008,
+        288
+      ],
+      "id": "17c2ffea-ab03-4152-a60f-0a1e2a104225",
+      "name": "Wait Before Next Poll"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/audio/speech",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "gpt-4o-mini-tts"
+            },
+            {
+              "name": "voice",
+              "value": "coral"
+            },
+            {
+              "name": "input",
+              "value": "={{ $json.script }}"
+            },
+            {
+              "name": "response_format",
+              "value": "mp3"
+            },
+            {
+              "name": "instructions",
+              "value": "Speak in a warm, clear, trustworthy commercial tone. Read the input exactly once. Do not add, omit, or repeat words. Finish the sentence naturally without cutting off the ending."
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "voiceover"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        816,
+        80
+      ],
+      "id": "9979491a-c99a-4d34-9a5d-f00629c949b9",
+      "name": "Generate Voiceover"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/files/n8n-video-{{ $execution.id }}.mp4",
+        "dataPropertyName": "video",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1712,
+        272
+      ],
+      "id": "b6fdab51-5473-4b29-8cb0-153c866f8e3a",
+      "name": "Write video to disk"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/files/n8n-audio-{{ $execution.id }}.mp3",
+        "dataPropertyName": "voiceover",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        80
+      ],
+      "id": "8e2066cd-cb59-41da-b489-9d5c72e678df",
+      "name": "Write audio to disk"
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch"
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1936,
+        176
+      ],
+      "id": "02df6bd4-6b91-4c72-b455-07028213b40a",
+      "name": "Wait for audio and video"
+    },
+    {
+      "parameters": {
+        "fileSelector": "=/files/n8n-final-{{ $execution.id }}.mp4",
+        "options": {
+          "fileName": "=final-video-{{ $execution.id }}.mp4",
+          "mimeType": "video/mp4",
+          "dataPropertyName": "data"
+        }
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        2704,
+        144
+      ],
+      "id": "0e0ecbd1-6805-486e-9f35-d4f06f149713",
+      "name": "Read Final Video"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "completed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "5b1633ee-38b2-48eb-a381-828ab4e1661b"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "completed "
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "4c37160f-8153-4c8d-b516-596008a8957d",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "failed    "
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "4dc2ac9a-1457-4de6-b679-c10db5f1d1b5",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "in_progress",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "in_progress"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1312,
+        512
+      ],
+      "id": "7a137f8d-b210-47c8-84dc-88997e22c113",
+      "name": "Route Video Status"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Video generation failed. Status: ' + ($json.status || 'unknown') + ($json.error?.message ? '. ' + $json.error.message : '') }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1728,
+        528
+      ],
+      "id": "839e8a13-24c9-4a73-8167-10242ffee6e0",
+      "name": "Stop: Video Generation Failed"
+    },
+    {
+      "parameters": {
+        "command": "=ffmpeg -y \\\n-i \"/files/n8n-video-{{ $execution.id }}.mp4\" \\\n-i \"/files/n8n-audio-{{ $execution.id }}.mp3\" \\\n-map 0:v:0 \\\n-map 1:a:0 \\\n-c:v copy \\\n-c:a aac \\\n-b:a 192k \\\n-af \"apad=whole_dur={{ $('Normalize Content Brief').item.json.duration_seconds }}\" \\\n-t {{ $('Normalize Content Brief').item.json.duration_seconds }} \\\n-movflags +faststart \\\n\"/files/n8n-final-{{ $execution.id }}.mp4\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        176
+      ],
+      "id": "c21f62b1-7502-44d8-be21-6ea96776a834",
+      "name": "Combine video and audio"
+    },
+    {
+      "parameters": {
+        "command": "=ffprobe -v error \\\n-show_entries format=duration,size \\\n-show_entries stream=codec_type,codec_name \\\n-of json \\\n\"/files/n8n-final-{{ $execution.id }}.mp4\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2384,
+        176
+      ],
+      "id": "da9b2512-02f2-4c96-8a2d-b0c09cb97108",
+      "name": "Check final result"
+    },
+    {
+      "id": "evaluate-video-status",
+      "name": "Evaluate Video Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1450,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const status = String($json.status || '').trim().toLowerCase();\nconst pollAttempt = $runIndex + 1;\nconst maxPollAttempts = 10;\nconst knownStatuses = ['completed', 'failed', 'in_progress'];\n\nif (!knownStatuses.includes(status)) {\n  throw new Error(`Unknown video status \"${status || 'empty'}\" on polling attempt ${pollAttempt}.`);\n}\n\nif (status === 'in_progress' && pollAttempt >= maxPollAttempts) {\n  throw new Error(`Video polling timed out after ${pollAttempt} attempts.`);\n}\n\nreturn [{ json: { ...$json, status, poll_attempt: pollAttempt, max_poll_attempts: maxPollAttempts } }];"
+      }
+    },
+    {
+      "id": "validate-final-media",
+      "name": "Validate Final Media",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2380,
+        0
+      ],
+      "parameters": {
+        "jsCode": "let probe;\ntry {\n  probe = JSON.parse(String($json.stdout || '{}'));\n} catch (error) {\n  throw new Error(`FFprobe returned invalid JSON: ${error.message}`);\n}\n\nconst streams = Array.isArray(probe.streams) ? probe.streams : [];\nconst duration = Number(probe.format?.duration || 0);\nconst size = Number(probe.format?.size || 0);\nconst hasVideo = streams.some((stream) => stream.codec_type === 'video');\nconst hasAudio = streams.some((stream) => stream.codec_type === 'audio');\n\nif (!hasVideo || !hasAudio || duration <= 0 || size <= 0) {\n  throw new Error(`Invalid final media: video=${hasVideo}, audio=${hasAudio}, duration=${duration}, size=${size}`);\n}\n\nreturn [{\n  json: {\n    ...$json,\n    media_validation: {\n      valid: true,\n      has_video: hasVideo,\n      has_audio: hasAudio,\n      duration_seconds: duration,\n      size_bytes: size\n    }\n  }\n}];"
+      }
+    }
+  ],
+  "connections": {
+    "Receive Content Brief": {
+      "main": [
+        [
+          {
+            "node": "Normalize Content Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Content Package with AI": {
+      "main": [
+        [
+          {
+            "node": "AI Package Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Package Valid?": {
+      "main": [
+        [
+          {
+            "node": "Prepare AI Content Package",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Fallback Content Package",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare AI Content Package": {
+      "main": [
+        [
+          {
+            "node": "Start Sora Video Generation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate Voiceover",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Fallback Content Package": {
+      "main": [
+        [
+          {
+            "node": "Start Sora Video Generation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate Voiceover",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Sora Video Generation": {
+      "main": [
+        [
+          {
+            "node": "Wait Before Next Poll",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Video Job Record": {
+      "main": [
+        [
+          {
+            "node": "Respond: Completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Content Brief": {
+      "main": [
+        [
+          {
+            "node": "Validate Content Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Content Brief": {
+      "main": [
+        [
+          {
+            "node": "Generate Content Package with AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: Validation Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Video Status": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Video Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write video to disk": {
+      "main": [
+        [
+          {
+            "node": "Wait for audio and video",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Generate Voiceover": {
+      "main": [
+        [
+          {
+            "node": "Write audio to disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write audio to disk": {
+      "main": [
+        [
+          {
+            "node": "Wait for audio and video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for audio and video": {
+      "main": [
+        [
+          {
+            "node": "Combine video and audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Final Video": {
+      "main": [
+        [
+          {
+            "node": "Prepare Video Job Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine video and audio": {
+      "main": [
+        [
+          {
+            "node": "Check final result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check final result": {
+      "main": [
+        [
+          {
+            "node": "Validate Final Media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Generated Video": {
+      "main": [
+        [
+          {
+            "node": "Write video to disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Video Status": {
+      "main": [
+        [
+          {
+            "node": "Download Generated Video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: Video Generation Failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait Before Next Poll",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Before Next Poll": {
+      "main": [
+        [
+          {
+            "node": "Get Video Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Video Status": {
+      "main": [
+        [
+          {
+            "node": "Route Video Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Final Media": {
+      "main": [
+        [
+          {
+            "node": "Read Final Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}

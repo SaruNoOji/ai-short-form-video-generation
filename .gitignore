@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+files/*
+!files/.gitkeep
+*.mp3
+*.mp4
+*.mov
+*.webm
+.n8n/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

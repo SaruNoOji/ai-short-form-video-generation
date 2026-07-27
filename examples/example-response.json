@@ -1,0 +1,7 @@
+{
+  "success": true,
+  "status": "completed",
+  "request_id": "content_<execution>_<timestamp>",
+  "video_job_id": "<openai-video-job-id>",
+  "message": "Video generation and media validation completed successfully."
+}
